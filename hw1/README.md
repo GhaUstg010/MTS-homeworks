@@ -73,9 +73,9 @@ ssh -o BatchMode=yes localhost hostname
 ~/hadoop-3.4.3/bin/hdfs namenode -format -nonInteractive
 ```
 
-** Скрипты запуска: **
+### Скрипты запуска
 
-### `start-hdfs.sh`
+#### `start-hdfs.sh`
 
 ```bash
 #!/usr/bin/env bash
@@ -89,7 +89,7 @@ for node in datanode1 datanode2 datanode3; do
 done
 ```
 
-### `stop-hdfs.sh`
+#### `stop-hdfs.sh`
 
 ```bash
 #!/usr/bin/env bash
