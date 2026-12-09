@@ -2,7 +2,7 @@
 
 ## Стенд
 
-Стенд работает на Ubuntu Server 24.04 LTS с Java 11 и Apache Hadoop 3.4.3. На одной ВМ `namenode` запущены пять процессов:
+Стенд работает на Ubuntu Server 24.04 LTS с Java 11 и Apache Hadoop 3.4.3. На одной ВМ запущены пять процессов:
 
 - **NameNode**
 - **Secondary NameNode** 
