@@ -1,114 +1,79 @@
-# HDFS Кластер
+# HDFS на трёх виртуальных машинах
 
-## Стенд
+Ubuntu Server 24.04 LTS, OpenJDK 11 и Hadoop 3.4.3. На всех узлах работаем под пользователем `hadoop`.
 
-Стенд работает на Ubuntu Server 24.04 LTS с Java 11 и Apache Hadoop 3.4.3. На одной ВМ запущены пять процессов:
+| Узел | IP | Службы | Каталог DataNode в `~/hdfs-lab/dfs/` |
+| --- | --- | --- | --- |
+| `namenode` | `192.168.56.101` | NameNode, Secondary NameNode, DataNode | `datanode1` |
+| `worker1` | `192.168.56.11` | DataNode | `datanode2` |
+| `worker2` | `192.168.56.12` | DataNode | `datanode3` |
 
-- **NameNode**
-- **Secondary NameNode** 
-- **Три DataNode**
+С `namenode` запускаем и останавливаем службы по SSH. DataNode регистрируются у NameNode по адресу `hdfs://namenode:8020` и передают блоки по сети HDFS. Репликация — три копии. Secondary NameNode создаёт контрольные точки метаданных.
 
-Скрипты запускают и останавливают службы через SSH на `localhost`
+К началу установки имена узлов уже разрешаются по сети, а с `namenode` работает вход по SSH-ключу на все три машины, включая саму `namenode`.
 
-## Подготовка
+## 1. Устанавливаем Java и Hadoop
 
-Устанавливаем java и hadoop
-
-Создаем ssh ключ
+На всех трёх узлах устанавливаем Java 11, скачиваем Hadoop и проверяем контрольную сумму перед распаковкой.
 
 ```bash
-ssh-copy-id -i ~/.ssh/id_ed25519.pub localhost
-ssh -o BatchMode=yes localhost hostname
+sudo apt update
+sudo apt install -y openjdk-11-jdk-headless curl
+
+cd "$HOME"
+base=https://downloads.apache.org/hadoop/common/hadoop-3.4.3
+curl -fLO "$base/hadoop-3.4.3.tar.gz"
+curl -fLO "$base/hadoop-3.4.3.tar.gz.sha512"
+sha512sum -c hadoop-3.4.3.tar.gz.sha512 && tar -xzf hadoop-3.4.3.tar.gz
 ```
 
-## Конфигурация Hadoop
+В `~/hadoop-3.4.3/etc/hadoop/hadoop-env.sh` добавляем путь к Java.
 
-### `core-site.xml`
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<configuration>
-  <property>
-    <name>fs.defaultFS</name>
-    <value>hdfs://127.0.0.1:8020</value>
-  </property>
-  <property>
-    <name>hadoop.tmp.dir</name>
-    <value>/home/hadoop/hdfs-lab</value>
-  </property>
-</configuration>
+```bash
+export JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64
 ```
 
-### `hdfs-site.xml`
+Проверяем установку командой `~/hadoop-3.4.3/bin/hadoop version`.
 
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<configuration>
-  <property>
-    <name>dfs.datanode.data.dir</name>
-    <value>file://${hadoop.tmp.dir}/dfs/${env.HADOOP_IDENT_STRING}</value>
-  </property>
-  <property>
-    <name>dfs.datanode.address</name>
-    <value>127.0.0.1:0</value>
-  </property>
-  <property>
-    <name>dfs.datanode.ipc.address</name>
-    <value>127.0.0.1:0</value>
-  </property>
-  <property>
-    <name>dfs.datanode.http.address</name>
-    <value>127.0.0.1:0</value>
-  </property>
-</configuration>
+## 2. Копируем конфигурацию и скрипты
+
+[core-site.xml](core-site.xml) задаёт адрес NameNode и каталог `/home/hadoop/hdfs-lab`. [hdfs-site.xml](hdfs-site.xml) задаёт репликацию, адрес Secondary NameNode и каталог DataNode через `HADOOP_IDENT_STRING`. Скрипты передают каждому DataNode идентификатор из таблицы.
+
+На `namenode` из корня репозитория копируем XML в каталог Hadoop, а скрипты — в домашний каталог `hadoop`.
+
+```bash
+cp hw1/{core-site.xml,hdfs-site.xml} ~/hadoop-3.4.3/etc/hadoop/
+cp hw1/{start-hdfs.sh,stop-hdfs.sh} ~/
 ```
 
-Порт `0` позволяет ОС выбрать свободный порт при запуске. Переменная `HADOOP_IDENT_STRING` разделяет каталоги данных трёх DataNode.
+На `namenode` копируем те же XML на рабочие узлы.
 
-## Запуск и остановка
+```bash
+cd ~/hadoop-3.4.3/etc/hadoop
+for host in worker1 worker2; do
+  scp core-site.xml hdfs-site.xml "hadoop@$host:~/hadoop-3.4.3/etc/hadoop/"
+done
+```
 
-**Только перед первым запуском нового кластера** инициализация хранилища
+## 3. Запускаем и проверяем HDFS
+
+**Только для нового кластера с пустым хранилищем** один раз инициализируем NameNode на `namenode`.
 
 ```bash
 ~/hadoop-3.4.3/bin/hdfs namenode -format -nonInteractive
 ```
 
-### Скрипты запуска
-
-#### `start-hdfs.sh`
+На `namenode` запускаем [start-hdfs.sh](start-hdfs.sh). После регистрации DataNode проверяем отчёт.
 
 ```bash
-#!/usr/bin/env bash
-set -euo pipefail
-
-ssh -o BatchMode=yes localhost '~/hadoop-3.4.3/bin/hdfs --daemon start namenode'
-ssh -o BatchMode=yes localhost '~/hadoop-3.4.3/bin/hdfs --daemon start secondarynamenode'
-
-for node in datanode1 datanode2 datanode3; do
-  ssh -o BatchMode=yes localhost "HADOOP_IDENT_STRING=$node ~/hadoop-3.4.3/bin/hdfs --daemon start datanode"
-done
+bash ~/start-hdfs.sh
+~/hadoop-3.4.3/bin/hdfs dfsadmin -report
 ```
 
-#### `stop-hdfs.sh`
+Ожидаем `Live datanodes (3)` с тремя разными IP. В веб-интерфейсе [Datanodes](http://192.168.56.101:9870/dfshealth.html#tab-datanode) проверяем статус `Normal` у всех трёх узлов.
 
-```bash
-#!/usr/bin/env bash
-set -uo pipefail
-status=0
+Пример вкладки Datanodes с тремя активными DataNode на одном хосте.
 
-for node in datanode1 datanode2 datanode3; do
-  ssh -o BatchMode=yes localhost "HADOOP_IDENT_STRING=$node ~/hadoop-3.4.3/bin/hdfs --daemon stop datanode" || status=1
-done
+![Три активных DataNode в интерфейсе NameNode](image.png)
 
-ssh -o BatchMode=yes localhost '~/hadoop-3.4.3/bin/hdfs --daemon stop secondarynamenode' || status=1
-ssh -o BatchMode=yes localhost '~/hadoop-3.4.3/bin/hdfs --daemon stop namenode' || status=1
-exit "$status"
-```
-
-Запуск из каталога со скриптами — `start-hdfs.sh`. Остановка — `stop-hdfs.sh`
-
-## Проверка
-
-После запуска зайти в [интерфейс NameNode](http://192.168.56.101:9870/), посмотреть что датаноды работают
-
-![Скрин datanodes](image.png)
+Для остановки запускаем на `namenode` `bash ~/stop-hdfs.sh`. Скрипт [stop-hdfs.sh](stop-hdfs.sh) останавливает все пять служб.
