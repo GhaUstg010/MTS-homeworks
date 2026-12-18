@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ssh -o BatchMode=yes hadoop@namenode '~/hadoop-3.4.3/bin/hdfs --daemon start namenode'
-ssh -o BatchMode=yes hadoop@namenode '~/hadoop-3.4.3/bin/hdfs --daemon start secondarynamenode'
+source ~/.cluster.env
+hdfs="~/hadoop-$HADOOP_VERSION/bin/hdfs"
 
-ssh -o BatchMode=yes hadoop@namenode 'HADOOP_IDENT_STRING=datanode1 ~/hadoop-3.4.3/bin/hdfs --daemon start datanode'
-ssh -o BatchMode=yes hadoop@worker1 'HADOOP_IDENT_STRING=datanode2 ~/hadoop-3.4.3/bin/hdfs --daemon start datanode'
-ssh -o BatchMode=yes hadoop@worker2 'HADOOP_IDENT_STRING=datanode3 ~/hadoop-3.4.3/bin/hdfs --daemon start datanode'
+echo 'Начинаю запуск HDFS'
+ssh "$HADOOP_USER@$NAMENODE" "$hdfs --daemon start namenode"
+ssh "$HADOOP_USER@$NAMENODE" "$hdfs --daemon start secondarynamenode"
+
+ssh "$HADOOP_USER@$NAMENODE" "HADOOP_IDENT_STRING=datanode1 $hdfs --daemon start datanode"
+ssh "$HADOOP_USER@$WORKER1" "HADOOP_IDENT_STRING=datanode2 $hdfs --daemon start datanode"
+ssh "$HADOOP_USER@$WORKER2" "HADOOP_IDENT_STRING=datanode3 $hdfs --daemon start datanode"
+echo 'Запуск HDFS завершён'

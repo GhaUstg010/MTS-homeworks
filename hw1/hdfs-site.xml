@@ -6,7 +6,7 @@
   </property>
   <property>
     <name>dfs.namenode.secondary.http-address</name>
-    <value>namenode:9868</value>
+    <value>@NAMENODE@:9868</value>
   </property>
   <property>
     <name>dfs.datanode.data.dir</name>

@@ -1,79 +1,29 @@
-# HDFS на трёх виртуальных машинах
+# HDFS
 
-Ubuntu Server 24.04 LTS, OpenJDK 11 и Hadoop 3.4.3. На всех узлах работаем под пользователем `hadoop`.
+## Моя конфигурация
 
-| Узел | IP | Службы | Каталог DataNode в `~/hdfs-lab/dfs/` |
-| --- | --- | --- | --- |
-| `namenode` | `192.168.56.101` | NameNode, Secondary NameNode, DataNode | `datanode1` |
-| `worker1` | `192.168.56.11` | DataNode | `datanode2` |
-| `worker2` | `192.168.56.12` | DataNode | `datanode3` |
+Три ВМ в VirtualBox с Ubuntu Server 24.04. На каждой устанавливаем OpenJDK 11 и Hadoop 3.4.3. Для HDFS задаём репликацию 3.
 
-С `namenode` запускаем и останавливаем службы по SSH. DataNode регистрируются у NameNode по адресу `hdfs://namenode:8020` и передают блоки по сети HDFS. Репликация — три копии. Secondary NameNode создаёт контрольные точки метаданных.
+| ВМ | IP-адрес | Службы HDFS |
+| --- | --- | --- |
+| `namenode` | 192.168.56.101 | NameNode, Secondary NameNode, DataNode |
+| `worker1` | 192.168.56.11 | DataNode |
+| `worker2` | 192.168.56.12 | DataNode |
 
-К началу установки имена узлов уже разрешаются по сети, а с `namenode` работает вход по SSH-ключу на все три машины, включая саму `namenode`.
+## Установка и запуск
 
-## 1. Устанавливаем Java и Hadoop
+На всех узлах нужен одинаковый пользователь с правами `sudo`. В [cluster.env](../cluster.env) указываем пользователя, версию Hadoop и имена узлов из DNS или `/etc/hosts`. С `NAMENODE` нужен SSH-доступ по ключу ко всем узлам, включая себя.
 
-На всех трёх узлах устанавливаем Java 11, скачиваем Hadoop и проверяем контрольную сумму перед распаковкой.
-
-```bash
-sudo apt update
-sudo apt install -y openjdk-11-jdk-headless curl
-
-cd "$HOME"
-base=https://downloads.apache.org/hadoop/common/hadoop-3.4.3
-curl -fLO "$base/hadoop-3.4.3.tar.gz"
-curl -fLO "$base/hadoop-3.4.3.tar.gz.sha512"
-sha512sum -c hadoop-3.4.3.tar.gz.sha512 && tar -xzf hadoop-3.4.3.tar.gz
-```
-
-В `~/hadoop-3.4.3/etc/hadoop/hadoop-env.sh` добавляем путь к Java.
+Из корня репозитория на `NAMENODE` один раз запускаем установку на чистых ВМ. Установщик инициализирует пустое хранилище NameNode.
 
 ```bash
-export JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64
+bash hw1/install.sh
 ```
 
-Проверяем установку командой `~/hadoop-3.4.3/bin/hadoop version`.
+Запуск — `bash ~/start-hdfs.sh`. Остановка — `bash ~/stop-hdfs.sh`.
 
-## 2. Копируем конфигурацию и скрипты
+## Результат
 
-[core-site.xml](core-site.xml) задаёт адрес NameNode и каталог `/home/hadoop/hdfs-lab`. [hdfs-site.xml](hdfs-site.xml) задаёт репликацию, адрес Secondary NameNode и каталог DataNode через `HADOOP_IDENT_STRING`. Скрипты передают каждому DataNode идентификатор из таблицы.
+На странице `http://<NAMENODE>:9870/dfshealth.html#tab-datanode` видны три активных DataNode.
 
-На `namenode` из корня репозитория копируем XML в каталог Hadoop, а скрипты — в домашний каталог `hadoop`.
-
-```bash
-cp hw1/{core-site.xml,hdfs-site.xml} ~/hadoop-3.4.3/etc/hadoop/
-cp hw1/{start-hdfs.sh,stop-hdfs.sh} ~/
-```
-
-На `namenode` копируем те же XML на рабочие узлы.
-
-```bash
-cd ~/hadoop-3.4.3/etc/hadoop
-for host in worker1 worker2; do
-  scp core-site.xml hdfs-site.xml "hadoop@$host:~/hadoop-3.4.3/etc/hadoop/"
-done
-```
-
-## 3. Запускаем и проверяем HDFS
-
-**Только для нового кластера с пустым хранилищем** один раз инициализируем NameNode на `namenode`.
-
-```bash
-~/hadoop-3.4.3/bin/hdfs namenode -format -nonInteractive
-```
-
-На `namenode` запускаем [start-hdfs.sh](start-hdfs.sh). После регистрации DataNode проверяем отчёт.
-
-```bash
-bash ~/start-hdfs.sh
-~/hadoop-3.4.3/bin/hdfs dfsadmin -report
-```
-
-Ожидаем `Live datanodes (3)` с тремя разными IP. В веб-интерфейсе [Datanodes](http://192.168.56.101:9870/dfshealth.html#tab-datanode) проверяем статус `Normal` у всех трёх узлов.
-
-Пример вкладки Datanodes с тремя активными DataNode на одном хосте.
-
-![Три активных DataNode в интерфейсе NameNode](image.png)
-
-Для остановки запускаем на `namenode` `bash ~/stop-hdfs.sh`. Скрипт [stop-hdfs.sh](stop-hdfs.sh) останавливает все пять служб.
+![Три DataNode на разных узлах](datanodes.png)

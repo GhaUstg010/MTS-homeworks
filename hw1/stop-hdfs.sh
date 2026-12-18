@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-status=0
+set -euo pipefail
 
-ssh -o BatchMode=yes hadoop@namenode 'HADOOP_IDENT_STRING=datanode1 ~/hadoop-3.4.3/bin/hdfs --daemon stop datanode' || status=1
-ssh -o BatchMode=yes hadoop@worker1 'HADOOP_IDENT_STRING=datanode2 ~/hadoop-3.4.3/bin/hdfs --daemon stop datanode' || status=1
-ssh -o BatchMode=yes hadoop@worker2 'HADOOP_IDENT_STRING=datanode3 ~/hadoop-3.4.3/bin/hdfs --daemon stop datanode' || status=1
+source ~/.cluster.env
+hdfs="~/hadoop-$HADOOP_VERSION/bin/hdfs"
 
-ssh -o BatchMode=yes hadoop@namenode '~/hadoop-3.4.3/bin/hdfs --daemon stop secondarynamenode' || status=1
-ssh -o BatchMode=yes hadoop@namenode '~/hadoop-3.4.3/bin/hdfs --daemon stop namenode' || status=1
-exit "$status"
+echo 'Начинаю остановку HDFS'
+ssh "$HADOOP_USER@$NAMENODE" "HADOOP_IDENT_STRING=datanode1 $hdfs --daemon stop datanode"
+ssh "$HADOOP_USER@$WORKER1" "HADOOP_IDENT_STRING=datanode2 $hdfs --daemon stop datanode"
+ssh "$HADOOP_USER@$WORKER2" "HADOOP_IDENT_STRING=datanode3 $hdfs --daemon stop datanode"
+
+ssh "$HADOOP_USER@$NAMENODE" "$hdfs --daemon stop secondarynamenode"
+ssh "$HADOOP_USER@$NAMENODE" "$hdfs --daemon stop namenode"
+echo 'Остановка HDFS завершена'
