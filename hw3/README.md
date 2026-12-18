@@ -15,9 +15,9 @@ HiveServer2 принимает подключения нескольких кл�
 ```bash
 source cluster.env
 target="$HADOOP_USER@$HIVE_NODE"
-ssh "$target" 'mkdir -p ~/hw3'
+ssh "$target" 'mkdir -p ~/hw3/data'
 scp cluster.env hw1/install-node.sh "$target:~/"
-scp -r hw3/*.sh hw3/hive-site.xml hw3/load.sql hw3/data "$target:~/hw3/"
+scp hw3/*.sh hw3/hive-site.xml "$target:~/hw3/"
 ssh -t "$target" "bash ~/install-node.sh '$HADOOP_VERSION'"
 conf="hadoop-$HADOOP_VERSION/etc/hadoop"
 scp "$HOME/$conf"/{core,hdfs,yarn,mapred}-site.xml "$target:~/$conf/"
@@ -35,9 +35,7 @@ bash install.sh
 
 ## Загрузка данных
 
-После запуска Hive выполняем `bash ~/hw3/load.sh`.
-
-[load.sql](load.sql) создаёт внешнюю таблицу `hw3.events` и загружает два CSV в партиции `dt=2026-12-01` и `dt=2026-12-02`. Повторная загрузка заменяет данные этих партиций.
+На `HIVE_NODE` помещаем в `~/hw3/data/` файлы `YYYY-MM-DD.csv` без заголовка с полями `id,event_type`. Запускаем [load.sh](load.sh) командой `bash ~/hw3/load.sh`. Скрипт создаёт таблицу `hw3.events` и заменяет содержимое партиции `dt` для каждой даты из имени файла.
 
 ## Результат
 
